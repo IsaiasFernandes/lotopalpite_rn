@@ -29,3 +29,22 @@ Regras:
 - Testes: Jest (`jest-expo`), arquivos `__tests__/*.test.ts(x)` junto do código.
 - Antes de entregar: `npm run typecheck` e `npm test` sem erros.
 - Pacotes novos só com `npx @expo/agent-cli install <pkg>`.
+
+## API pública de `@/core/data` (contrato entre dados e telas)
+
+```ts
+// src/core/data/index.ts exporta exatamente:
+export function DataProvider(props: { children: React.ReactNode }): JSX.Element;
+//  roda as migrações Drizzle (mostra splash/loading até terminar), dispara o
+//  primeiro sync se o banco estiver vazio e registra a tarefa de background (12 h).
+export function useConcursos(loteria: LoteriaId, limite?: number | null): UseQueryResult<Concurso[]>; // mais novo primeiro
+export function useUltimoConcurso(loteria: LoteriaId): UseQueryResult<Concurso | null>;
+export function useJogosSalvos(loteria?: LoteriaId | null): UseQueryResult<JogoSalvo[]>;
+export function useSalvarJogo(): UseMutationResult<number, Error, JogoSalvo>;
+export function useRemoverJogo(): UseMutationResult<void, Error, number>;
+export function useSincronizar(): UseMutationResult<ResultadoSync[], Error, LoteriaId | undefined>; // undefined = todas
+export function useStatusSync(): { sincronizando: boolean; ultimaSyncEpochMs: number | null };
+export const chavesDeQuery: { concursos(l: LoteriaId): unknown[]; ultimo(l: LoteriaId): unknown[]; jogos(l?: LoteriaId | null): unknown[] };
+```
+Mutations invalidam as queries afetadas. Conferência dos jogos é calculada na tela
+com o `Conferidor` do domínio a partir de `useConcursos`.

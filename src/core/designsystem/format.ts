@@ -3,8 +3,8 @@ export function formatarDezena(d: number): string {
 }
 
 /** Inteiro com separador de milhar pt-BR (1.234). */
-export function milhar(n: number): string {
-  return Math.trunc(n)
+export function milhar(n: number | bigint): string {
+  return (typeof n === 'bigint' ? n : Math.trunc(n))
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }

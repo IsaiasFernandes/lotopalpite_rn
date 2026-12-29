@@ -1,4 +1,6 @@
-export type LoteriaId = 'MEGA_SENA' | 'QUINA' | 'LOTOFACIL' | 'LOTOMANIA';
+import type { LoteriaId } from '@/core/domain';
+
+export type { LoteriaId };
 
 export type ColorScheme = {
   primary: string;

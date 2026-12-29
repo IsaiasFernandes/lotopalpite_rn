@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/core/designsystem';
+import { DataProvider } from '@/core/data';
 
 export default function RootLayout() {
   const [queryClient] = useState(() => new QueryClient());
@@ -12,8 +13,10 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
-        <StatusBar style={dark ? 'light' : 'dark'} />
-        <Slot />
+        <DataProvider>
+          <StatusBar style={dark ? 'light' : 'dark'} />
+          <Slot />
+        </DataProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
   );

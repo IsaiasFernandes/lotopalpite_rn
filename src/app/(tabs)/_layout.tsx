@@ -64,7 +64,7 @@ export default function TabsLayout() {
           <TabButton rotulo="Ajustes" Icone={IconeSettings} selecionado={pathname === '/ajustes'} />
         </TabTrigger>
         {/* Rota oculta: stack de jogo dentro das tabs, sem botão na barra. */}
-        <TabTrigger name="jogo" href="/jogo/mega-sena" style={styles.oculto} />
+        <TabTrigger name="jogo" href="/jogo/megasena" style={styles.oculto} />
       </TabList>
     </Tabs>
   );
