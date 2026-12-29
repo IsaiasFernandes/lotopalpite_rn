@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { FlatList, ScrollView, View } from 'react-native';
 
 import { useConcursos, useSalvarJogo, useUltimoConcurso } from '@/core/data';
@@ -37,15 +37,11 @@ import {
   textoDicaDezenas,
   type Modo,
 } from './logica';
-import { criarMontarStore } from './store';
+import { obterMontarStore } from './store';
 
-/** Executa `fn` depois de pintar um frame (não bloqueia o render do estado "calculando"). */
-function adiar(fn: () => void) {
-  setTimeout(fn, 30);
-}
 
 export function MontarAba({ loteria, onSalvo }: { loteria: LoteriaId; onSalvo: () => void }) {
-  const store = useMemo(() => criarMontarStore(loteria), [loteria]);
+  const store = obterMontarStore(loteria);
   return (
     <MontarContext.Provider value={store}>
       <MontarConteudo loteria={loteria} onSalvo={onSalvo} />
@@ -55,17 +51,17 @@ export function MontarAba({ loteria, onSalvo }: { loteria: LoteriaId; onSalvo: (
 
 function useGerar(loteria: LoteriaId) {
   const store = useMontarStore();
-  const { data } = useConcursos(loteria);
-  const historico = data ?? [];
-  return useCallback(() => {
+  const { data, isSuccess, isError } = useConcursos(loteria);
+  const pronto = isSuccess || isError;
+  const gerar = useCallback(() => {
     const { filtros, definirGerados } = store.getState();
     try {
-      definirGerados(gerarJogos(loteria, historico, filtros));
+      definirGerados(gerarJogos(loteria, data ?? [], filtros));
     } catch {
-      definirGerados([]);
+      definirGerados([], true);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, loteria, data]);
+  return { gerar, pronto };
 }
 
 function MontarConteudo({ loteria, onSalvo }: { loteria: LoteriaId; onSalvo: () => void }) {
@@ -73,13 +69,16 @@ function MontarConteudo({ loteria, onSalvo }: { loteria: LoteriaId; onSalvo: () 
   const store = useMontarStore();
   const modo = useMontar((s) => s.modo);
   const escolherModo = useMontar((s) => s.escolherModo);
-  const gerar = useGerar(loteria);
+  const { gerar, pronto } = useGerar(loteria);
 
-  // init { gerar() }
+  // init { gerar() }: só depois que o histórico carregou (senão "evitar já sorteadas" não valeria)
+  // e só uma vez por loteria (o store sobrevive à troca de abas).
   useEffect(() => {
+    const s = store.getState();
+    if (!pronto || s.iniciou) return;
+    s.marcarIniciou();
     gerar();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store]);
+  }, [pronto, store, gerar]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -87,7 +86,7 @@ function MontarConteudo({ loteria, onSalvo }: { loteria: LoteriaId; onSalvo: () 
         <Segmentos<Modo> opcoes={MODOS} selecionado={modo} onEscolher={escolherModo} />
       </View>
       <View style={{ flex: 1 }}>
-        {modo === 'GERADOR' ? <Gerador loteria={loteria} /> : null}
+        {modo === 'GERADOR' ? <Gerador loteria={loteria} pronto={pronto} /> : null}
         {modo === 'FECHAMENTO' ? <Fechamento loteria={loteria} /> : null}
         {modo === 'DESDOBRAMENTO' ? <Desdobrar loteria={loteria} /> : null}
       </View>
@@ -109,7 +108,8 @@ function MontarConteudo({ loteria, onSalvo }: { loteria: LoteriaId; onSalvo: () 
   );
 }
 
-function Gerador({ loteria }: { loteria: LoteriaId }) {
+function Gerador({ loteria, pronto }: { loteria: LoteriaId; pronto: boolean }) {
+  const erroGerar = useMontar((s) => s.erroGerar);
   const filtros = useMontar((s) => s.filtros);
   const gerados = useMontar((s) => s.gerados);
   const abrirFiltros = useMontar((s) => s.abrirFiltros);
@@ -166,6 +166,15 @@ function Gerador({ loteria }: { loteria: LoteriaId }) {
       keyExtractor={(j) => j.dezenas.join('-')}
       renderItem={renderItem}
       ListHeaderComponent={cabecalho}
+      ListEmptyComponent={
+        <Texto style={{ padding: 8 }} accessibilityLiveRegion="polite">
+          {!pronto
+            ? 'Carregando o histórico…'
+            : erroGerar
+              ? 'Não foi possível gerar jogos com esses filtros. Ajuste e tente de novo.'
+              : 'Toque em "Gerar novos jogos" para começar.'}
+        </Texto>
+      }
       contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 4, gap: 12 }}
       ListHeaderComponentStyle={{ marginBottom: 0 }}
     />
@@ -173,7 +182,7 @@ function Gerador({ loteria }: { loteria: LoteriaId }) {
 }
 
 function Fechamento({ loteria }: { loteria: LoteriaId }) {
-  const { loterias } = useTheme();
+  const { loterias, fg } = useTheme();
   const l = LOTERIAS[loteria];
   const store = useMontarStore();
   const marcadas = useMontar((s) => s.marcadas);
@@ -191,10 +200,23 @@ function Fechamento({ loteria }: { loteria: LoteriaId }) {
     [n, l.minimoMarcadas, loteria, marcadas],
   );
 
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Ao desmontar (troca de aba), cancela o cálculo pendente e solta o estado "calculando".
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      store.getState().definirCalculando(false);
+    },
+    [store],
+  );
+
   const calcular = () => {
     const { marcadas: alvo, garantia: g, definirCalculando, definirFechamento } = store.getState();
     definirCalculando(true);
-    adiar(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
       let r;
       try {
         r = new Fechador().fechar(loteria, alvo, { acertos: g });
@@ -205,7 +227,7 @@ function Fechamento({ loteria }: { loteria: LoteriaId }) {
       // Descarta o resultado se o usuário mudou as dezenas/garantia durante o cálculo.
       if (atual.marcadas === alvo && atual.garantia === g) definirFechamento(r);
       definirCalculando(false);
-    });
+    }, 30);
   };
 
   const pronto = fechamento?.tipo === 'PRONTO' ? fechamento : null;
@@ -242,7 +264,7 @@ function Fechamento({ loteria }: { loteria: LoteriaId }) {
       {pronto ? (
         <Cartao style={{ padding: 14, gap: 6 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-            <Texto color={cor} style={{ fontSize: 32, fontWeight: '700' }}>{`${pronto.apostas.length}`}</Texto>
+            <Texto color={fg.forte(loteria)} style={{ fontSize: 32, fontWeight: '700' }}>{`${pronto.apostas.length}`}</Texto>
             <Texto>{` jogos de ${l.minimoMarcadas} dezenas`}</Texto>
           </View>
           <Texto variant="bodySmall">
@@ -273,7 +295,7 @@ function Fechamento({ loteria }: { loteria: LoteriaId }) {
 }
 
 function Desdobrar({ loteria }: { loteria: LoteriaId }) {
-  const { loterias } = useTheme();
+  const { loterias, fg } = useTheme();
   const l = LOTERIAS[loteria];
   const marcadas = useMontar((s) => s.marcadas);
   const alternarDezena = useMontar((s) => s.alternarDezena);
@@ -302,7 +324,7 @@ function Desdobrar({ loteria }: { loteria: LoteriaId }) {
         <>
           <Cartao style={{ padding: 14, gap: 6 }}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-              <Texto color={cor} style={{ fontSize: 32, fontWeight: '700' }}>
+              <Texto color={fg.forte(loteria)} style={{ fontSize: 32, fontWeight: '700' }}>
                 {milhar(detalhes.resumo.totalDeJogos)}
               </Texto>
               <Texto>{` jogos de ${l.minimoMarcadas} dezenas`}</Texto>
@@ -418,6 +440,12 @@ function FolhaSalvar({ loteria, onSalvo }: { loteria: LoteriaId; onSalvo: () => 
   const cancelarSalvar = useMontar((s) => s.cancelarSalvar);
   const { data: ultimo } = useUltimoConcurso(loteria);
   const salvar = useSalvarJogo();
+  const { colors } = useTheme();
+
+  const { reset: resetarSalvar } = salvar;
+  useEffect(() => {
+    resetarSalvar();
+  }, [item, resetarSalvar]);
 
   const confirmar = () => {
     if (!item) return;
@@ -458,9 +486,14 @@ function FolhaSalvar({ loteria, onSalvo }: { loteria: LoteriaId; onSalvo: () => 
           onPress={() => !teimosinha && alternarTeimosinha()}
         />
       </View>
+      {salvar.isError ? (
+        <Texto variant="bodySmall" color={colors.secondary} accessibilityLiveRegion="polite">
+          Não foi possível salvar o jogo. Tente de novo.
+        </Texto>
+      ) : null}
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Botao rotulo="Cancelar" variante="contorno" minHeight={52} style={{ flex: 1 }} onPress={cancelarSalvar} />
-        <Botao rotulo="Salvar" minHeight={52} style={{ flex: 1 }} desabilitado={salvar.isPending} onPress={confirmar} />
+        <Botao rotulo={salvar.isPending ? 'Salvando…' : 'Salvar'} minHeight={52} style={{ flex: 1 }} desabilitado={salvar.isPending} onPress={confirmar} />
       </View>
     </Folha>
   );

@@ -49,7 +49,7 @@ function NaoEncontrada() {
   const router = useRouter();
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <BarraTopo titulo="Loteria" fundo={colors.primary} onVoltar={() => router.back()} />
+      <BarraTopo titulo="Loteria" fundo={colors.primary} onVoltar={() => router.navigate('/')} />
       <Texto style={{ padding: 16 }}>Loteria não encontrada.</Texto>
     </View>
   );
@@ -84,7 +84,7 @@ function Atalho({
 }
 
 function Hub({ l }: { l: LoteriaConfig }) {
-  const { colors } = useTheme();
+  const { colors, fg } = useTheme();
   const router = useRouter();
   const cor = coresDasLoterias[l.id];
   const { data: ultimo } = useUltimoConcurso(l.id);
@@ -92,7 +92,7 @@ function Hub({ l }: { l: LoteriaConfig }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <BarraTopo titulo={l.nome} fundo={cor.forte} onVoltar={() => router.back()} />
+      <BarraTopo titulo={l.nome} fundo={cor.forte} onVoltar={() => router.navigate('/')} />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
         <Cartao style={{ padding: 16, gap: 10 }}>
           <Texto variant="titleMedium">Último resultado</Texto>
@@ -106,9 +106,9 @@ function Hub({ l }: { l: LoteriaConfig }) {
             </>
           )}
         </Cartao>
-        <Atalho Icone={IconeListAlt} cor={cor.escuro} titulo="Resultados" subtitulo="Todos os concursos, com filtros" onPress={() => abrir('resultados')} />
-        <Atalho Icone={IconeBarChart} cor={cor.escuro} titulo="Estatísticas" subtitulo="Ranking, atraso, repetidas e movimentações" onPress={() => abrir('estatisticas')} />
-        <Atalho Icone={IconeAutoAwesome} cor={cor.escuro} titulo="Montar jogos" subtitulo="Gerador, fechamento e desdobramento" onPress={() => abrir('montar')} />
+        <Atalho Icone={IconeListAlt} cor={fg.escuro(l.id)} titulo="Resultados" subtitulo="Todos os concursos, com filtros" onPress={() => abrir('resultados')} />
+        <Atalho Icone={IconeBarChart} cor={fg.escuro(l.id)} titulo="Estatísticas" subtitulo="Ranking, atraso, repetidas e movimentações" onPress={() => abrir('estatisticas')} />
+        <Atalho Icone={IconeAutoAwesome} cor={fg.escuro(l.id)} titulo="Montar jogos" subtitulo="Gerador, fechamento e desdobramento" onPress={() => abrir('montar')} />
         <Cartao style={{ padding: 16, gap: 8 }}>
           <Texto variant="labelLarge">Como funciona</Texto>
           <Texto>{textoComoFunciona(l)}</Texto>

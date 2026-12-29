@@ -61,6 +61,35 @@ async function persistirUltimaSync(epochMs: number): Promise<void> {
   }
 }
 
+const syncEmAndamento = new Map<LoteriaId, Promise<ResultadoSync>>();
+
+function sincronizarLoteriaEmAndamento(
+  loteria: LoteriaId,
+  repositorio: ConcursoRepository,
+): Promise<ResultadoSync> {
+  const emAndamento = syncEmAndamento.get(loteria);
+  if (emAndamento) {
+    return emAndamento;
+  }
+
+  const executando = (async (): Promise<ResultadoSync> => {
+    try {
+      return await repositorio.sincronizar(loteria);
+    } catch (error) {
+      return { tipo: 'FALHOU', motivo: error };
+    }
+  })();
+
+  const promessa: Promise<ResultadoSync> = executando.finally(() => {
+    if (syncEmAndamento.get(loteria) === promessa) {
+      syncEmAndamento.delete(loteria);
+    }
+  });
+
+  syncEmAndamento.set(loteria, promessa);
+  return promessa;
+}
+
 export async function sincronizarLoterias(
   loterias: readonly LoteriaId[] = LOTERIA_IDS,
   repositorio: ConcursoRepository = getConcursoRepository(),
@@ -73,14 +102,10 @@ export async function sincronizarLoterias(
 
   try {
     for (const loteria of loterias) {
-      try {
-        const res = await repositorio.sincronizar(loteria);
-        resultados.push(res);
-        if (res.tipo === 'OK') {
-          teveSucesso = true;
-        }
-      } catch (error) {
-        resultados.push({ tipo: 'FALHOU', motivo: error });
+      const res = await sincronizarLoteriaEmAndamento(loteria, repositorio);
+      resultados.push(res);
+      if (res.tipo === 'OK') {
+        teveSucesso = true;
       }
     }
   } finally {
@@ -143,4 +168,6 @@ function definirTarefaDeBackground(): void {
 }
 
 // Registra o executor da tarefa no escopo global do módulo (exigido pelo expo-task-manager).
+// Este módulo precisa permanecer importado a partir do barrel '@/core/data' no startup do app
+// para que a tarefa esteja definida antes de qualquer execução em background.
 definirTarefaDeBackground();

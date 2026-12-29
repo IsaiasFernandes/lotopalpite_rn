@@ -13,7 +13,8 @@ export type ItemJogo = {
   conferido: Concurso | null;
   melhorAcerto: number;
   faixas: string[];
-  vezesNoHistorico: number;
+  /** null enquanto o backtest é calculado em segundo plano. */
+  vezesNoHistorico: number | null;
   concursosNoHistorico: number;
 };
 
@@ -21,6 +22,7 @@ export type ItemJogo = {
 export function montarItens(
   jogos: readonly JogoSalvo[],
   concursos: Partial<Record<LoteriaId, readonly Concurso[]>>,
+  vezes: (jogo: JogoSalvo) => number | null = (j) => vezesQueTeriaPremiado(j, (concursos[j.loteria] ?? []).slice(0, HISTORICO)),
 ): ItemJogo[] {
   return jogos.map((jogo) => {
     const historico = (concursos[jogo.loteria] ?? []).slice(0, HISTORICO);
@@ -32,7 +34,7 @@ export function montarItens(
       conferido,
       melhorAcerto: ultima?.melhorAcerto ?? 0,
       faixas: ultima ? [...ultima.faixasPremiadas] : [],
-      vezesNoHistorico: vezesQueTeriaPremiado(jogo, historico),
+      vezesNoHistorico: vezes(jogo),
       concursosNoHistorico: historico.length,
     };
   });
@@ -46,5 +48,18 @@ export function textoDaConferencia(item: ItemJogo): string {
 }
 
 export function textoDoHistorico(item: ItemJogo): string {
+  if (item.vezesNoHistorico === null) return `Conferindo os últimos ${item.concursosNoHistorico} concursos…`;
   return `Nos últimos ${item.concursosNoHistorico} concursos, teria premiado ${item.vezesNoHistorico} vezes.`;
+}
+
+/** Chave de cache do backtest: muda quando o jogo ou o histórico mudam. */
+export function chaveDoHistorico(jogo: JogoSalvo, historico: readonly Concurso[]): string {
+  return `${jogo.id}:${jogo.apostas.length}:${historico[0]?.numero ?? 0}:${historico.length}`;
+}
+
+export const TAMANHO_DO_LOTE = 20;
+
+/** Conta, em lotes de concursos, quantas vezes o jogo teria premiado (retomável). */
+export function contarLote(jogo: JogoSalvo, historico: readonly Concurso[], inicio: number): number {
+  return vezesQueTeriaPremiado(jogo, historico.slice(inicio, inicio + TAMANHO_DO_LOTE));
 }

@@ -1,6 +1,7 @@
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { FlatList, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useJogosSalvos, useUltimoConcurso } from '@/core/data';
 import {
@@ -9,14 +10,15 @@ import {
   Cartao,
   IconeDoJogo,
   Texto,
-  coresDasLoterias,
   useTheme,
 } from '@/core/designsystem';
 import { TODAS_LOTERIAS, type LoteriaConfig } from '@/core/domain';
 
+import { resetarPilhaDeJogo } from '../jogo/navegacao';
 import { contarPremiadosNoUltimo, textoDaRegra, textoDoUltimo, textoJogosSalvos } from './logica';
 
 function CartaoLoteria({ l, ultimo, onPress }: { l: LoteriaConfig; ultimo: number | null; onPress: () => void }) {
+  const { fg } = useTheme();
   return (
     <Cartao
       onPress={onPress}
@@ -27,7 +29,7 @@ function CartaoLoteria({ l, ultimo, onPress }: { l: LoteriaConfig; ultimo: numbe
       <Texto variant="bodySmall" muted>
         {textoDaRegra(l)}
       </Texto>
-      <Texto variant="labelMedium" color={coresDasLoterias[l.id].escuro}>
+      <Texto variant="labelMedium" color={fg.escuro(l.id)}>
         {textoDoUltimo(ultimo)}
       </Texto>
     </Cartao>
@@ -37,6 +39,8 @@ function CartaoLoteria({ l, ultimo, onPress }: { l: LoteriaConfig; ultimo: numbe
 export function InicioScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const mega = useUltimoConcurso('MEGA_SENA').data ?? null;
   const quina = useUltimoConcurso('QUINA').data ?? null;
   const facil = useUltimoConcurso('LOTOFACIL').data ?? null;
@@ -55,7 +59,7 @@ export function InicioScreen() {
       data={TODAS_LOTERIAS}
       numColumns={2}
       keyExtractor={(l) => l.id}
-      contentContainerStyle={{ padding: 16, gap: 12 }}
+      contentContainerStyle={{ padding: 16, paddingTop: 16 + insets.top, gap: 12 }}
       columnWrapperStyle={{ gap: 12 }}
       ListHeaderComponent={
         <View style={{ gap: 4 }}>
@@ -69,7 +73,10 @@ export function InicioScreen() {
         <CartaoLoteria
           l={l}
           ultimo={ultimos[l.id]?.numero ?? null}
-          onPress={() => router.push(`/jogo/${l.slugApi}`)}
+          onPress={() => {
+            resetarPilhaDeJogo(navigation as never);
+            router.navigate(`/jogo/${l.slugApi}`);
+          }}
         />
       )}
       ListFooterComponent={

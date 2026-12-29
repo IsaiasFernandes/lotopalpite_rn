@@ -8,6 +8,9 @@ import {
   type FetchLike,
 } from '@/core/network';
 
+import lotomaniaReal from './fixtures/lotomania-real.json';
+import megasenaReal from './fixtures/megasena-real.json';
+
 describe('parseDataBrParaIso', () => {
   it('converte data válida dd/MM/yyyy para ISO YYYY-MM-DD', () => {
     expect(parseDataBrParaIso('15/12/2026')).toBe('2026-12-15');
@@ -160,6 +163,105 @@ describe('ConcursoDtoSchema e dtoParaConcurso', () => {
       estimativaEmCentavos: null,
     });
   });
+
+  it('faz parse das fixtures reais da Caixa (Mega-Sena e Lotomania)', () => {
+    const megaDto = ConcursoDtoSchema.parse(megasenaReal);
+    const mega = dtoParaConcurso(megaDto, 'MEGA_SENA');
+
+    expect(mega).toEqual({
+      loteria: 'MEGA_SENA',
+      numero: 3099,
+      data: '2026-12-15',
+      dezenas: [28, 30, 33, 43, 51, 57],
+      acumulou: false,
+      premiacoes: [
+        { faixa: 1, descricao: '6 acertos', ganhadores: 1, valorEmCentavos: 1531703635 },
+        { faixa: 2, descricao: '5 acertos', ganhadores: 18, valorEmCentavos: 5823121 },
+        { faixa: 3, descricao: '4 acertos', ganhadores: 1883, valorEmCentavos: 79520 },
+      ],
+      proximo: {
+        numero: 3100,
+        data: '2027-01-01',
+        estimativaEmCentavos: 100000000000,
+      },
+    });
+
+    const lmDto = ConcursoDtoSchema.parse(lotomaniaReal);
+    const lm = dtoParaConcurso(lmDto, 'LOTOMANIA');
+
+    expect(lm).not.toBeNull();
+    expect(lm?.numero).toBe(3016);
+    expect(lm?.data).toBe('2026-12-28');
+    expect(lm?.acumulou).toBe(true);
+    expect(lm?.dezenas).toHaveLength(20);
+    expect(lm?.dezenas[0]).toBe(0);
+    expect(lm?.dezenas[19]).toBe(97);
+    expect(lm?.premiacoes).toHaveLength(7);
+    expect(lm?.proximo).toEqual({
+      numero: 3017,
+      data: '2026-12-30',
+      estimativaEmCentavos: 920000000,
+    });
+  });
+
+  it('tolera campos numéricos como string e dezenas numéricas', () => {
+    const dto = ConcursoDtoSchema.parse({
+      numero: '2800',
+      dataApuracao: '15/12/2026',
+      listaDezenas: [60, '01', 33, '05', 20, '12'],
+      acumulado: 'true',
+      listaRateioPremio: [
+        {
+          faixa: '1',
+          descricaoFaixa: '6 acertos',
+          numeroDeGanhadores: '2',
+          valorPremio: '45123.45',
+        },
+      ],
+      numeroConcursoProximo: '2801',
+      dataProximoConcurso: '18/12/2026',
+      valorEstimadoProximoConcurso: '12000000.99',
+    });
+
+    const concurso = dtoParaConcurso(dto, 'MEGA_SENA');
+    expect(concurso).toEqual({
+      loteria: 'MEGA_SENA',
+      numero: 2800,
+      data: '2026-12-15',
+      dezenas: [1, 5, 12, 20, 33, 60],
+      acumulou: true,
+      premiacoes: [
+        { faixa: 1, descricao: '6 acertos', ganhadores: 2, valorEmCentavos: 4512345 },
+      ],
+      proximo: {
+        numero: 2801,
+        data: '2026-12-18',
+        estimativaEmCentavos: 1200000099,
+      },
+    });
+  });
+
+  it('não lança em concurso malformado e permite ao mapper retornar null', () => {
+    const casosRuins: unknown[] = [
+      null,
+      'erro',
+      {},
+      {
+        numero: 'nao-e-numero',
+        dataApuracao: 12345,
+        listaDezenas: 'invalido',
+        acumulado: 99,
+        listaRateioPremio: [null, 'invalido', { faixa: '' }],
+        numeroConcursoProximo: '',
+        valorEstimadoProximoConcurso: 'NaN',
+      },
+    ];
+
+    for (const raw of casosRuins) {
+      const dto = ConcursoDtoSchema.parse(raw);
+      expect(dtoParaConcurso(dto, 'MEGA_SENA')).toBeNull();
+    }
+  });
 });
 
 describe('CaixaApiClient', () => {
@@ -207,5 +309,34 @@ describe('CaixaApiClient', () => {
     });
 
     await expect(client.ultimo('lotofacil')).rejects.toThrow(CaixaApiError);
+  });
+
+  it('invoca global fetch sem vincular this à instância de CaixaApiClient', async () => {
+    const originalFetch = globalThis.fetch;
+    const client = new CaixaApiClient({ baseUrl: 'https://api.exemplo.com/' });
+
+    const spyFetch = jest.fn(async function (this: unknown) {
+      if (this === client) {
+        throw new TypeError('Illegal invocation');
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          numero: 2800,
+          dataApuracao: '15/12/2026',
+          listaDezenas: ['01', '02', '03', '04', '05', '06'],
+        }),
+      } as unknown as Response;
+    });
+
+    globalThis.fetch = spyFetch as unknown as typeof fetch;
+    try {
+      const dto = await client.ultimo('megasena');
+      expect(dto.numero).toBe(2800);
+      expect(spyFetch).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

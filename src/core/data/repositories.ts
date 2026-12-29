@@ -35,6 +35,24 @@ export class ConcursoRepositoryImpl implements ConcursoRepository {
 
   async sincronizar(loteria: LoteriaId, signal?: AbortSignal): Promise<ResultadoSync> {
     const slug = LOTERIAS[loteria].slugApi;
+    let loteAtual: NovaConcursoRow[] = [];
+    let totalSalvos = 0;
+
+    const flushLote = async (): Promise<void> => {
+      if (loteAtual.length === 0) return;
+      const paraSalvar = loteAtual;
+      loteAtual = [];
+      await this.dao.salvarEmLote(paraSalvar);
+      totalSalvos += paraSalvar.length;
+    };
+
+    const adicionar = async (row: NovaConcursoRow): Promise<void> => {
+      loteAtual.push(row);
+      if (loteAtual.length >= TAMANHO_LOTE_UPSERT) {
+        await flushLote();
+      }
+    };
+
     try {
       const ultimoDto = await this.api.ultimo(slug, signal);
       if (ultimoDto.numero == null || !Number.isInteger(ultimoDto.numero)) {
@@ -46,13 +64,6 @@ export class ConcursoRepositoryImpl implements ConcursoRepository {
       const desde =
         temAte != null ? temAte + 1 : Math.max(1, numeroUltimo - PRIMEIRO_SYNC + 1);
 
-      const novos: NovaConcursoRow[] = [];
-
-      const ultimoConcurso = dtoParaConcurso(ultimoDto, loteria);
-      if (ultimoConcurso != null) {
-        novos.push(concursoParaRow(ultimoConcurso));
-      }
-
       for (let n = desde; n < numeroUltimo; n++) {
         if (signal?.aborted) {
           throw new DOMException('Sincronização cancelada', 'AbortError');
@@ -60,19 +71,31 @@ export class ConcursoRepositoryImpl implements ConcursoRepository {
         const dto = await this.api.concurso(slug, n, signal);
         const concurso = dtoParaConcurso(dto, loteria);
         if (concurso != null) {
-          novos.push(concursoParaRow(concurso));
+          await adicionar(concursoParaRow(concurso));
         }
       }
 
-      for (let i = 0; i < novos.length; i += TAMANHO_LOTE_UPSERT) {
-        const lote = novos.slice(i, i + TAMANHO_LOTE_UPSERT);
-        await this.dao.salvarEmLote(lote);
+      const ultimoConcurso = dtoParaConcurso(ultimoDto, loteria);
+      if (ultimoConcurso != null) {
+        await adicionar(concursoParaRow(ultimoConcurso));
       }
 
-      return { tipo: 'OK', novos: novos.length };
+      await flushLote();
+
+      return { tipo: 'OK', novos: totalSalvos };
     } catch (error) {
       if (signal?.aborted) {
         throw error;
+      }
+      if (loteAtual.length > 0) {
+        try {
+          await flushLote();
+        } catch {
+          // Preserva contagem já persistida caso o flush parcial também falhe.
+        }
+      }
+      if (totalSalvos > 0) {
+        return { tipo: 'OK', novos: totalSalvos };
       }
       return { tipo: 'FALHOU', motivo: error };
     }

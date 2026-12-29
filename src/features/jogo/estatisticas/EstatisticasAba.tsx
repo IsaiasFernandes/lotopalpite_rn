@@ -123,7 +123,7 @@ function Conteudo({
   topN: number;
   onTop: (delta: number) => void;
 }) {
-  const { loterias } = useTheme();
+  const { loterias, fg } = useTheme();
   const cor = loterias[loteria];
   switch (conteudo.tipo) {
     case 'vazio':
@@ -192,7 +192,7 @@ function Conteudo({
                 <Texto variant="titleMedium" style={{ flex: 1 }}>
                   {c.titulo}
                 </Texto>
-                <Texto color={cor.forte} style={{ fontSize: 22, fontWeight: '700' }}>
+                <Texto color={fg.forte(loteria)} style={{ fontSize: 22, fontWeight: '700' }}>
                   {`${c.contagem}`}
                 </Texto>
               </View>
@@ -256,7 +256,7 @@ function TabelaMovimentacoes({
   loteria: LoteriaId;
   conteudo: Extract<ConteudoEstatistica, { tipo: 'movimentacoes' }>;
 }) {
-  const { loterias } = useTheme();
+  const { loterias, fg } = useTheme();
   const cor = loterias[loteria];
   return (
     <Cartao style={{ padding: 14, gap: 10 }}>
@@ -274,7 +274,7 @@ function TabelaMovimentacoes({
           </View>
           {conteudo.linhas.map((l) => (
             <View key={l.dezena} style={{ flexDirection: 'row', alignItems: 'center', height: 28 }}>
-              <Texto color={cor.escuro} style={{ width: 40, fontWeight: '700' }}>
+              <Texto color={fg.escuro(loteria)} style={{ width: 40, fontWeight: '700' }}>
                 {formatarDezena(l.dezena)}
               </Texto>
               {l.saiuEm.map((saiu, i) => (

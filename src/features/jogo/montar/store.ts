@@ -35,12 +35,16 @@ export type MontarState = {
   fechamento: ResultadoFechamento | null;
   paraSalvar: ParaSalvar | null;
   teimosinha: boolean;
+  /** A geração inicial já rodou (com o histórico carregado). */
+  iniciou: boolean;
+  erroGerar: boolean;
   escolherModo: (m: Modo) => void;
   abrirFiltros: (aberto: boolean) => void;
   mudarFiltros: (parcial: Partial<Filtros>) => void;
   mudarQuantidade: (delta: number) => void;
   mudarDezenasPorJogo: (delta: number) => void;
-  definirGerados: (g: JogoGerado[]) => void;
+  definirGerados: (g: JogoGerado[], erro?: boolean) => void;
+  marcarIniciou: () => void;
   alternarDezena: (d: number) => void;
   escolherGarantia: (k: number) => void;
   definirCalculando: (c: boolean) => void;
@@ -66,6 +70,8 @@ export function criarMontarStore(loteria: LoteriaId) {
     fechamento: null,
     paraSalvar: null,
     teimosinha: false,
+    iniciou: false,
+    erroGerar: false,
     escolherModo: (modo) => set({ modo }),
     abrirFiltros: (filtrosAbertos) => set({ filtrosAbertos }),
     mudarFiltros: (parcial) => set((s) => ({ filtros: { ...s.filtros, ...parcial } })),
@@ -80,7 +86,8 @@ export function criarMontarStore(loteria: LoteriaId) {
           dezenasPorJogo: clamp(s.filtros.dezenasPorJogo + delta, cfg.minimoMarcadas, cfg.maximoMarcadas),
         },
       })),
-    definirGerados: (gerados) => set({ gerados }),
+    definirGerados: (gerados, erro = false) => set({ gerados, erroGerar: erro }),
+    marcarIniciou: () => set({ iniciou: true }),
     alternarDezena: (d) =>
       set((s) => ({
         marcadas: s.marcadas.includes(d) ? s.marcadas.filter((x) => x !== d) : [...s.marcadas, d].sort((a, b) => a - b),
@@ -96,3 +103,19 @@ export function criarMontarStore(loteria: LoteriaId) {
 }
 
 export type MontarStore = ReturnType<typeof criarMontarStore>;
+
+// Um store por loteria, fora da árvore React: sobrevive à troca de abas (que desmonta o Montar).
+const stores = new Map<LoteriaId, MontarStore>();
+
+export function obterMontarStore(loteria: LoteriaId): MontarStore {
+  let s = stores.get(loteria);
+  if (!s) {
+    s = criarMontarStore(loteria);
+    stores.set(loteria, s);
+  }
+  return s;
+}
+
+export function limparMontarStores(): void {
+  stores.clear();
+}

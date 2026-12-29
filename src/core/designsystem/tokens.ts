@@ -56,6 +56,18 @@ export const coresDasLoterias: Record<LoteriaId, CoresDaLoteria> = {
   LOTOMANIA: { forte: '#B34A08', claro: '#FCE9DA', escuro: '#5E2603' },
 };
 
+/**
+ * Variantes de primeiro plano (texto/ícone) para fundos escuros (#121C24):
+ * `forte`/`escuro` originais têm contraste < 3:1 ali. Todas >= 4.5:1.
+ */
+export const primeiroPlanoEscuro: Record<LoteriaId, { forte: string; escuro: string }> = {
+  MEGA_SENA: { forte: '#5FD39A', escuro: '#9BE3BF' },
+  QUINA: { forte: '#9AA6FF', escuro: '#C3CAFF' },
+  LOTOFACIL: { forte: '#DB97E1', escuro: '#EBC3EF' },
+  LOTOMANIA: { forte: '#F59A5E', escuro: '#F9C29B' },
+};
+export const premioGanhoEscuro = '#5FD39A';
+
 /** Cores semânticas fixas (spec 1.4). */
 export const acentos = {
   bolaAcertoFundo: '#F5B65A',

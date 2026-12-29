@@ -314,6 +314,93 @@ describe('ConcursoRepositoryImpl', () => {
 
     await expect(repo.sincronizar('QUINA', controller.signal)).rejects.toThrow();
   });
+
+  it('persiste lotes incrementais a cada 50 durante o loop e retorna OK parcial se falhar após progresso', async () => {
+    const dao = new FakeConcursoDao();
+    const ultimoNumero = 2500;
+    let falharApos = 2460;
+
+    const api: CaixaApi = {
+      ultimo: jest.fn(async () => makeMegaDto(ultimoNumero)),
+      concurso: jest.fn(async (_slug, numero) => {
+        if (numero === falharApos) {
+          throw new Error('Timeout no concurso 2460');
+        }
+        return makeMegaDto(numero);
+      }),
+    };
+    const repo = new ConcursoRepositoryImpl(dao, api);
+
+    const resParcial = await repo.sincronizar('MEGA_SENA');
+
+    // 2401..2450 (50) foram gravados no loop + 2451..2459 (9) gravados ao interromper
+    expect(resParcial).toEqual({ tipo: 'OK', novos: 59 });
+    expect(dao.lotesSalvos).toEqual([TAMANHO_LOTE_UPSERT, 9]);
+    expect(await dao.maiorNumero('megasena')).toBe(2459);
+
+    // Próximo sync retoma exatamente do 2460 até 2500 sem lacunas
+    falharApos = -1;
+    const resRestante = await repo.sincronizar('MEGA_SENA');
+    expect(resRestante).toEqual({ tipo: 'OK', novos: 41 });
+    expect(await repo.observarConcursos('MEGA_SENA')).toHaveLength(100);
+    expect(await dao.maiorNumero('megasena')).toBe(2500);
+  });
+
+  it('retorna FALHOU quando o primeiro concurso do loop falha sem nada persistido', async () => {
+    const dao = new FakeConcursoDao();
+    const api: CaixaApi = {
+      ultimo: jest.fn(async () => makeMegaDto(2500)),
+      concurso: jest.fn(async () => {
+        throw new Error('Falha imediata');
+      }),
+    };
+    const repo = new ConcursoRepositoryImpl(dao, api);
+
+    const res = await repo.sincronizar('MEGA_SENA');
+    expect(res.tipo).toBe('FALHOU');
+    expect(dao.lotesSalvos).toEqual([]);
+  });
+
+  it('ignora um único concurso com payload malformado sem abortar o sync', async () => {
+    const dao = new FakeConcursoDao();
+    const fetchMock = jest.fn<ReturnType<FetchLike>, Parameters<FetchLike>>(async (url) => {
+      if (url.endsWith('/megasena/')) {
+        return { ok: true, status: 200, json: async () => makeMegaDto(2503) };
+      }
+      if (url.endsWith('/megasena/2502')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            numero: 'corrompido',
+            dataApuracao: 123,
+            listaDezenas: 'invalido',
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => makeMegaDto(2501) };
+    });
+
+    await dao.salvarEmLote([
+      concursoParaRow(
+        criarConcurso({
+          loteria: 'MEGA_SENA',
+          numero: 2500,
+          data: '2026-12-01',
+          dezenas: [1, 2, 3, 4, 5, 6],
+          acumulou: false,
+        }),
+      ),
+    ]);
+
+    const api = new CaixaApiClient({ baseUrl: 'https://caixa.test/api/', fetchFn: fetchMock });
+    const repo = new ConcursoRepositoryImpl(dao, api);
+
+    const res = await repo.sincronizar('MEGA_SENA');
+    expect(res).toEqual({ tipo: 'OK', novos: 2 });
+    const salvos = await repo.observarConcursos('MEGA_SENA');
+    expect(salvos.map((c) => c.numero)).toEqual([2503, 2501, 2500]);
+  });
 });
 
 describe('JogoRepositoryImpl', () => {
@@ -392,6 +479,38 @@ describe('sincronizarLoterias e status de sync', () => {
     expect(resultados[0].tipo).toBe('FALHOU');
     expect(useSyncStatusStore.getState().ativos).toBe(0);
     expect(useSyncStatusStore.getState().ultimaSyncEpochMs).toBeNull();
+  });
+
+  it('compartilha o sync em andamento entre chamadas concorrentes da mesma loteria', async () => {
+    let resolver!: (res: { tipo: 'OK'; novos: number }) => void;
+    const pendente = new Promise<{ tipo: 'OK'; novos: number }>((resolve) => {
+      resolver = resolve;
+    });
+
+    const fakeRepo = {
+      observarConcursos: jest.fn(),
+      observarUltimo: jest.fn(),
+      sincronizar: jest.fn(() => pendente),
+    };
+
+    const p1 = sincronizarLoterias(['MEGA_SENA'], fakeRepo);
+    const p2 = sincronizarLoterias(['MEGA_SENA'], fakeRepo);
+
+    expect(fakeRepo.sincronizar).toHaveBeenCalledTimes(1);
+    expect(useSyncStatusStore.getState().ativos).toBe(2);
+
+    resolver({ tipo: 'OK', novos: 4 });
+    const [r1, r2] = await Promise.all([p1, p2]);
+
+    expect(r1).toEqual([{ tipo: 'OK', novos: 4 }]);
+    expect(r2).toEqual([{ tipo: 'OK', novos: 4 }]);
+    expect(useSyncStatusStore.getState().ativos).toBe(0);
+
+    // Após concluir, uma nova chamada dispara novo sync
+    fakeRepo.sincronizar.mockResolvedValueOnce({ tipo: 'OK', novos: 1 });
+    const r3 = await sincronizarLoterias(['MEGA_SENA'], fakeRepo);
+    expect(fakeRepo.sincronizar).toHaveBeenCalledTimes(2);
+    expect(r3).toEqual([{ tipo: 'OK', novos: 1 }]);
   });
 });
 

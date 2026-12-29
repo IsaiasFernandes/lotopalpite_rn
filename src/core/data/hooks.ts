@@ -82,7 +82,11 @@ export function useSincronizar(): UseMutationResult<ResultadoSync[], Error, Lote
   return useMutation<ResultadoSync[], Error, LoteriaId | undefined>({
     mutationFn: async (loteria) => {
       const alvo = loteria !== undefined ? [loteria] : LOTERIA_IDS;
-      return sincronizarLoterias(alvo);
+      const resultados = await sincronizarLoterias(alvo);
+      if (resultados.length > 0 && resultados.every((r) => r.tipo === 'FALHOU')) {
+        throw new Error('Não foi possível atualizar os resultados');
+      }
+      return resultados;
     },
     onSuccess: async (_resultados, loteria) => {
       const alvo = loteria !== undefined ? [loteria] : LOTERIA_IDS;

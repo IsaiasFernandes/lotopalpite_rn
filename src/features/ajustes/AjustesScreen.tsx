@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useSincronizar } from '@/core/data';
+import { useSincronizar, useStatusSync } from '@/core/data';
 import { AvisoSemVinculo, Cartao, Divisor, Texto, useTheme } from '@/core/designsystem';
 
 export const TEXTO_PROBABILIDADES =
@@ -12,19 +13,22 @@ function Item({
   subtitulo,
   onPress,
   expandido,
+  desabilitado,
 }: {
   titulo: string;
   subtitulo: string;
   onPress: () => void;
   expandido?: boolean;
+  desabilitado?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${titulo}. ${subtitulo}`}
-      accessibilityState={expandido === undefined ? undefined : { expanded: expandido }}
+      accessibilityState={{ disabled: !!desabilitado, ...(expandido === undefined ? {} : { expanded: expandido }) }}
+      disabled={desabilitado}
       onPress={onPress}
-      style={{ minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, justifyContent: 'center' }}>
+      style={{ opacity: desabilitado ? 0.6 : 1, minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, justifyContent: 'center' }}>
       <Texto variant="bodyMedium" style={{ fontSize: 16 }}>
         {titulo}
       </Texto>
@@ -39,19 +43,35 @@ export function AjustesScreen() {
   const { colors } = useTheme();
   const [aberto, setAberto] = useState<'prob' | 'dados' | null>(null);
   const sincronizar = useSincronizar();
+  const { sincronizando } = useStatusSync();
+  const insets = useSafeAreaInsets();
+  const ocupado = sincronizando || sincronizar.isPending;
   const alternar = (k: 'prob' | 'dados') => setAberto((a) => (a === k ? null : k));
 
   return (
-    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, gap: 14 }}>
+    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingTop: 16 + insets.top, gap: 14 }}>
       <Texto variant="headlineMedium" accessibilityRole="header">
         Ajustes
       </Texto>
       <Cartao style={{ overflow: 'hidden' }}>
         <Item
           titulo="Atualizar resultados agora"
-          subtitulo="Busca os concursos novos das 4 loterias"
+          subtitulo={ocupado ? 'Atualizando…' : 'Busca os concursos novos das 4 loterias'}
+          desabilitado={ocupado}
           onPress={() => sincronizar.mutate(undefined)}
         />
+        {ocupado ? (
+          <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+            <ActivityIndicator accessibilityLabel="Atualizando resultados" color={colors.primary} />
+          </View>
+        ) : null}
+        {sincronizar.isError && !ocupado ? (
+          <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+            <Texto variant="bodySmall" color={colors.secondary} accessibilityLiveRegion="polite">
+              Não foi possível atualizar agora. Verifique a conexão e tente de novo.
+            </Texto>
+          </View>
+        ) : null}
         <Divisor />
         <Item
           titulo="Sobre as probabilidades"

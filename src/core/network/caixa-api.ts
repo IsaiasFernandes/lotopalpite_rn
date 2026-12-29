@@ -53,7 +53,7 @@ export class CaixaApiClient implements CaixaApi {
     const envBaseUrl =
       typeof process !== 'undefined' ? process.env?.EXPO_PUBLIC_CAIXA_BASE_URL : undefined;
     this.baseUrl = normalizarBaseUrl(options.baseUrl ?? envBaseUrl ?? DEFAULT_CAIXA_BASE_URL);
-    this.fetchFn = options.fetchFn ?? fetch;
+    this.fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 

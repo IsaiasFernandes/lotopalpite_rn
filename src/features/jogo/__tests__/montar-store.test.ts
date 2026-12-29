@@ -1,5 +1,5 @@
 import { GARANTIAS_POSSIVEIS, resumoFiltros, filtrosIniciais } from '../montar/logica';
-import { criarMontarStore } from '../montar/store';
+import { criarMontarStore, limparMontarStores, obterMontarStore } from '../montar/store';
 
 describe('store do Montar', () => {
   it('estado inicial usa o mínimo de dezenas e a primeira garantia', () => {
@@ -65,5 +65,29 @@ describe('store do Montar', () => {
     expect(resumoFiltros({ ...f, base: 'MAIS_SORTEADAS' })).toBe(
       'Mais sorteadas, últimos 50 · pares equilibrados · sem repetir sorteios',
     );
+  });
+});
+
+describe('store persistente por loteria', () => {
+  beforeEach(() => limparMontarStores());
+
+  it('reutiliza o mesmo store (dezenas e filtros sobrevivem à troca de aba)', () => {
+    obterMontarStore('MEGA_SENA').getState().alternarDezena(7);
+    obterMontarStore('MEGA_SENA').getState().mudarQuantidade(2);
+    const s = obterMontarStore('MEGA_SENA').getState();
+    expect(s.marcadas).toEqual([7]);
+    expect(s.filtros.quantidadeDeJogos).toBe(5);
+    expect(obterMontarStore('QUINA').getState().marcadas).toEqual([]);
+  });
+
+  it('marcarIniciou evita nova geração inicial; erro de geração é guardado', () => {
+    const st = obterMontarStore('QUINA');
+    expect(st.getState().iniciou).toBe(false);
+    st.getState().marcarIniciou();
+    st.getState().definirGerados([], true);
+    expect(st.getState().iniciou).toBe(true);
+    expect(st.getState().erroGerar).toBe(true);
+    st.getState().definirGerados([]);
+    expect(st.getState().erroGerar).toBe(false);
   });
 });

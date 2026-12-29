@@ -6,7 +6,6 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { getDb, migrations } from '@/core/database';
 import { LOTERIA_IDS } from '@/core/domain';
 
-import { getConcursoDao } from './container';
 import { chavesDeQuery } from './hooks';
 import {
   carregarUltimaSyncPersistida,
@@ -29,9 +28,6 @@ export function DataProvider(props: { children: React.ReactNode }): React.JSX.El
       await registrarTarefaDeBackground();
 
       try {
-        const vazio = await getConcursoDao().estaVazio();
-        if (!vazio) return;
-
         await sincronizarLoterias(LOTERIA_IDS);
 
         await Promise.all(
@@ -41,7 +37,7 @@ export function DataProvider(props: { children: React.ReactNode }): React.JSX.El
           ]),
         );
       } catch {
-        // Erros na verificação ou sincronização inicial não devem derrubar a aplicação.
+        // Erros na sincronização inicial não devem derrubar a aplicação.
       }
     };
 
