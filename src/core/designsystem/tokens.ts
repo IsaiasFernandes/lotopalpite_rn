@@ -56,6 +56,17 @@ export const coresDasLoterias: Record<LoteriaId, CoresDaLoteria> = {
   LOTOMANIA: { forte: '#B34A08', claro: '#FCE9DA', escuro: '#5E2603' },
 };
 
+/** Cores do trevo oficial da Caixa; usadas só no ícone (os temas acima não mudam). */
+export const coresDoIconeOficial: Record<LoteriaId, string> = {
+  MEGA_SENA: '#209869',
+  QUINA: '#260085',
+  LOTOFACIL: '#930089',
+  LOTOMANIA: '#F78100',
+};
+
+/** Fundo do selo do ícone: branco nos dois temas, para o trevo manter as cores oficiais. */
+export const fundoDoSeloDoIcone = '#FFFFFF';
+
 /**
  * Variantes de primeiro plano (texto/ícone) para fundos escuros (#121C24):
  * `forte`/`escuro` originais têm contraste < 3:1 ali. Todas >= 4.5:1.

@@ -1,6 +1,13 @@
 import { LOTERIAS, criarConcurso } from '@/core/domain';
 
-import { calcularConteudo, ESCOLHAS_INICIAIS, visoesDisponiveis } from '../estatisticas/logica';
+import {
+  calcularConteudo,
+  ESCOLHAS_INICIAIS,
+  periodoDoValor,
+  textoDosJogos,
+  valorDoPeriodo,
+  visoesDisponiveis,
+} from '../estatisticas/logica';
 import { aplicarFiltros, FILTROS_INICIAIS, resumoDosResultados, sanitizarDezena } from '../resultados/logica';
 import { rotulosDasFaixas, textoComoFunciona } from '../JogoHubScreen';
 
@@ -36,12 +43,25 @@ describe('estatísticas', () => {
   });
   it('vazio sem concursos e ranking com concursos', () => {
     expect(calcularConteudo('MEGA_SENA', [], ESCOLHAS_INICIAIS).tipo).toBe('vazio');
-    const c = calcularConteudo('MEGA_SENA', historico, { ...ESCOLHAS_INICIAIS, topN: 3 });
+    const c = calcularConteudo('MEGA_SENA', historico, ESCOLHAS_INICIAIS);
     expect(c.tipo).toBe('ranking');
     if (c.tipo === 'ranking') {
-      expect(c.itens).toHaveLength(3);
+      expect(c.itens).toHaveLength(10);
       expect(c.itens[0]).toEqual({ dezena: 1, vezes: 2 });
     }
+  });
+  it('converte entre período e slider, limitando ao total', () => {
+    expect(valorDoPeriodo(null, 80)).toBe(80);
+    expect(valorDoPeriodo(10, 80)).toBe(10);
+    expect(valorDoPeriodo(50, 30)).toBe(30);
+    expect(periodoDoValor(37, 80)).toBe(37);
+    expect(periodoDoValor(80, 80)).toBeNull();
+    expect(periodoDoValor(30, 30)).toBeNull();
+  });
+  it('texto da quantidade de jogos', () => {
+    expect(textoDosJogos(37, 80)).toBe('Últimos 37 jogos');
+    expect(textoDosJogos(80, 80)).toBe('Todos os 80 jogos');
+    expect(textoDosJogos(1, 80)).toBe('Último 1 jogo');
   });
   it('combinações repetidas retorna 3 cartões', () => {
     const c = calcularConteudo('MEGA_SENA', historico, { ...ESCOLHAS_INICIAIS, visao: 'COMBINACOES' });

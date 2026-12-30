@@ -13,13 +13,12 @@ import {
   type LoteriaId,
 } from '@/core/designsystem';
 
-import { Contador, Segmentos } from '../components/Comuns';
 import { LinhaBarra } from '../components/LinhaBarra';
+import { FiltroPeriodo } from './FiltroPeriodo';
 import {
   ESCOLHAS_INICIAIS,
   TITULOS_DAS_VISOES,
   calcularConteudo,
-  clampTop,
   mostraPeriodo,
   nivelDeCalor,
   textoDeAtraso,
@@ -86,24 +85,16 @@ export function EstatisticasAba({ loteria }: { loteria: LoteriaId }) {
         ) : null}
       </View>
 
-      {mostraPeriodo(escolhas.visao) ? (
-        <Segmentos
-          opcoes={[
-            { valor: 10 as number | null, rotulo: 'Últimos 10' },
-            { valor: 50, rotulo: 'Últimos 50' },
-            { valor: null, rotulo: 'Todos' },
-          ]}
-          selecionado={escolhas.periodo}
+      {mostraPeriodo(escolhas.visao) && data?.length ? (
+        <FiltroPeriodo
+          loteria={loteria}
+          periodo={escolhas.periodo}
+          total={data.length}
           onEscolher={(periodo) => setEscolhas((e) => ({ ...e, periodo }))}
         />
       ) : null}
 
-      <Conteudo
-        loteria={loteria}
-        conteudo={conteudo}
-        topN={escolhas.topN}
-        onTop={(delta) => setEscolhas((e) => ({ ...e, topN: clampTop(e.topN + delta) }))}
-      />
+      <Conteudo loteria={loteria} conteudo={conteudo} />
 
       <Texto variant="bodySmall" muted>
         Isto descreve o que já saiu. Cada sorteio é independente.
@@ -115,13 +106,9 @@ export function EstatisticasAba({ loteria }: { loteria: LoteriaId }) {
 function Conteudo({
   loteria,
   conteudo,
-  topN,
-  onTop,
 }: {
   loteria: LoteriaId;
   conteudo: ConteudoEstatistica;
-  topN: number;
-  onTop: (delta: number) => void;
 }) {
   const { loterias, fg } = useTheme();
   const cor = loterias[loteria];
@@ -132,7 +119,6 @@ function Conteudo({
       const max = Math.max(1, ...conteudo.itens.map((i) => i.vezes));
       return (
         <Cartao style={{ padding: 14, gap: 10 }}>
-          <Contador rotulo="Mais sorteados · top" valor={topN} onMenos={() => onTop(-1)} onMais={() => onTop(1)} />
           {conteudo.itens.map((it, i) => (
             <LinhaBarra
               key={it.dezena}

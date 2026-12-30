@@ -29,8 +29,9 @@ export const TITULOS_DAS_VISOES: Record<Visao, string> = {
   MOVIMENTACOES: 'Movimentações',
 };
 
-export type EscolhasEstatistica = { visao: Visao; periodo: number | null; topN: number };
-export const ESCOLHAS_INICIAIS: EscolhasEstatistica = { visao: 'MAIS_SORTEADOS', periodo: null, topN: 10 };
+export type EscolhasEstatistica = { visao: Visao; periodo: number | null };
+export const ESCOLHAS_INICIAIS: EscolhasEstatistica = { visao: 'MAIS_SORTEADOS', periodo: null };
+export const TOP_MAIS_SORTEADOS = 10;
 
 export function visoesDisponiveis(loteria: LoteriaId): Visao[] {
   const v: Visao[] = ['MAIS_SORTEADOS', 'ATRASADAS', 'PARES'];
@@ -45,8 +46,18 @@ export function mostraPeriodo(v: Visao): boolean {
   return v !== 'MOVIMENTACOES' && v !== 'ATRASADAS';
 }
 
-export function clampTop(n: number): number {
-  return Math.min(10, Math.max(1, n));
+/** Posição do slider para um `periodo` (null = todos), limitada ao que existe. */
+export function valorDoPeriodo(periodo: number | null, total: number): number {
+  return periodo === null ? total : Math.min(total, Math.max(1, periodo));
+}
+
+export function periodoDoValor(valor: number, total: number): number | null {
+  return valor >= total ? null : Math.max(1, valor);
+}
+
+export function textoDosJogos(valor: number, total: number): string {
+  if (valor >= total) return `Todos os ${total} jogos`;
+  return valor === 1 ? 'Último 1 jogo' : `Últimos ${valor} jogos`;
 }
 
 export type LinhaDistribuicao = { rotulo: string; percentual: number };
@@ -91,7 +102,7 @@ export function calcularConteudo(
   const recorte = e.periodo === null ? todos : todos.slice(0, e.periodo);
   switch (e.visao) {
     case 'MAIS_SORTEADOS':
-      return { tipo: 'ranking', itens: Estatisticas.maisSorteados(loteria, recorte, clampTop(e.topN)) };
+      return { tipo: 'ranking', itens: Estatisticas.maisSorteados(loteria, recorte, TOP_MAIS_SORTEADOS) };
     case 'ATRASADAS':
       return { tipo: 'atrasos', itens: Estatisticas.atrasos(loteria, todos).slice(0, 10) };
     case 'PARES':

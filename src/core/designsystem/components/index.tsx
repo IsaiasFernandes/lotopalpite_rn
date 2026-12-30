@@ -3,7 +3,7 @@ import { StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle 
 
 import { formatarDezena } from '../format';
 import { IconeLoteria } from '../icons';
-import { acentos, coresDasLoterias, radii, spacing, typography, type LoteriaId, type TypographyVariant } from '../tokens';
+import { acentos, coresDasLoterias, fundoDoSeloDoIcone, radii, spacing, typography, type LoteriaId, type TypographyVariant } from '../tokens';
 import { useTheme } from '../useTheme';
 
 type TextoProps = TextProps & {
@@ -87,17 +87,20 @@ export function LinhaDeBolas({
 }
 
 export function IconeDoJogo({ loteria, tamanho = 48 }: { loteria: LoteriaId; tamanho?: number }) {
+  const { colors } = useTheme();
   return (
     <View
       style={{
         width: tamanho,
         height: tamanho,
         borderRadius: radii.icone,
-        backgroundColor: coresDasLoterias[loteria].forte,
+        backgroundColor: fundoDoSeloDoIcone,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.outline,
         alignItems: 'center',
         justifyContent: 'center',
       }}>
-      <IconeLoteria size={tamanho * 0.7} />
+      <IconeLoteria loteria={loteria} size={tamanho * 0.7} />
     </View>
   );
 }

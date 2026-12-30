@@ -1,5 +1,7 @@
 import Svg, { Path } from 'react-native-svg';
 
+import { coresDoIconeOficial, type LoteriaId } from '../tokens';
+
 type IconProps = { size?: number; color?: string };
 
 /** Ícone do app (spec 5.1), em viewBox 108 com translate(28,28). */
@@ -15,13 +17,26 @@ export function IconeDoApp({ size = 108 }: { size?: number }) {
   );
 }
 
-/** Ícone das loterias (spec 5.2): geometria idêntica para as 4. */
-export function IconeLoteria({ size = 30 }: { size?: number }) {
+/** Pétala superior esquerda do trevo, em viewBox 32. */
+const PETALA = 'M15.5 15.5H6A4.75 4.75 0 0 1 6 6A4.75 4.75 0 0 1 15.5 6Z';
+
+/**
+ * Ícone das loterias: trevo de 4 pétalas da Caixa (mesma geometria nas 4, muda a cor).
+ * `cor` força uma versão monocromática; sem `loteria` nem `cor`, sai branco.
+ */
+export function IconeLoteria({ size = 30, loteria, cor }: { size?: number; loteria?: LoteriaId; cor?: string }) {
+  const fill = cor ?? (loteria ? coresDoIconeOficial[loteria] : '#FFFFFF');
   return (
-    <Svg width={size} height={size} viewBox="0 0 30 30">
-      <Path d="M10,11m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" fill="#FFFFFF" />
-      <Path d="M20,11m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" fill="#FFFFFF" fillOpacity={0.75} />
-      <Path d="M15,20m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" fill="#F5B65A" />
+    <Svg width={size} height={size} viewBox="0 0 32 32">
+      {[0, 90, 180, 270].map((angulo) => (
+        <Path
+          key={angulo}
+          d={PETALA}
+          fill={fill}
+          fillOpacity={angulo % 180 === 0 ? 1 : 0.5}
+          transform={`rotate(${angulo} 16 16)`}
+        />
+      ))}
     </Svg>
   );
 }

@@ -138,8 +138,8 @@ fora de componentes, porque o sistema pode acordá-la sem abrir telas. Não roda
 no Expo Go do mesmo jeito que num build real; teste num development build.
 
 ### react-native-svg — ícones
-Os ícones das loterias e do app são caminhos vetoriais (os mesmos `pathData` do
-Android), desenhados com `<Svg><Path d="…"/></Svg>`.
+Os ícones são caminhos vetoriais desenhados com `<Svg><Path d="…"/></Svg>`: o do
+app usa os `pathData` do Android e o das loterias recria o trevo oficial da Caixa.
 
 ### StyleSheet + tokens — estilo
 **Por quê:** o `StyleSheet` nativo do RN, sem biblioteca extra. As cores do tema
